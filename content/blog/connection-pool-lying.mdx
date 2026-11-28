@@ -1,0 +1,90 @@
+---
+title: "Why your connection pool is lying to you"
+description: "p99 went from 92 ms to 410 ms and the database looked bored. The culprit was a pool that was 'healthy' on every dashboard."
+date: 2026-11-18
+tags: [backend, postgres, performance]
+---
+
+Every incident has a moment where the dashboards say everything is fine and the users say everything is on fire. This one started with p99 latency on our orders API climbing from **92 ms to 410 ms** while Postgres sat at 18% CPU, doing nothing interesting.
+
+The database wasn't the bottleneck. The *line in front of it* was.
+
+## The symptom
+
+Latency only spiked during traffic bursts: payday, flash sales, the usual suspects. Median stayed flat. That shape, flat p50 with an exploding p99, almost always means **queueing**, not slow work.
+
+| metric | normal | during burst |
+| --- | --- | --- |
+| p50 latency | 21 ms | 24 ms |
+| p99 latency | 92 ms | 410 ms |
+| DB CPU | 14% | 18% |
+| pool `in_use` | 6 / 20 | 20 / 20 |
+
+The pool hit its ceiling, and every new request waited in a queue that none of our metrics exported.
+
+## What the pool was actually doing
+
+Most pools hand out connections in **LIFO** order by default. That's great for keeping a few connections warm, but under contention, it means the newest waiter can get served before a request that has been waiting for 300 ms.
+
+```go title="pool.go" {4-6}
+cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+
+cfg.MaxConns = 20
+// the default acquire is effectively "whoever asks next wins"
+// under burst, old waiters starve and blow up p99
+cfg.MaxConnIdleTime = 30 * time.Second
+
+pool, err := pgxpool.NewWithConfig(ctx, cfg)
+```
+
+<Callout type="signal" title="The detective's rule">
+If p50 is flat and p99 explodes, stop looking at the slow thing. Look for the queue in front of it.
+</Callout>
+
+## Measuring the invisible queue
+
+You can't fix a queue you can't see. We added two metrics around `Acquire`:
+
+```go
+start := time.Now()
+conn, err := pool.Acquire(ctx)
+acquireWait.Observe(time.Since(start).Seconds())
+if err != nil {
+	acquireErrors.Inc()
+	return err
+}
+defer conn.Release()
+```
+
+Within ten minutes of deploying, `acquire_wait_seconds` p99 told the whole story: **310 ms** of the 410 ms was spent waiting for a connection, not using one.
+
+### Why "just raise MaxConns" is a trap
+
+The first instinct is to bump the pool from 20 to 100. Don't.
+
+- Postgres connections are processes. 100 per pod × 12 pods = 1,200 backends.
+- More connections means more lock contention and context switching on the DB.
+- You've moved the queue into Postgres, where it's *harder* to observe.
+
+## The fix
+
+Three changes, in order of impact:
+
+1. **Short transactions.** One handler held a connection across an HTTP call to the payment provider. Moving that call outside the transaction freed 40% of pool time.
+2. **Fair acquisition.** Bounded wait with a deadline, so old requests fail fast instead of starving silently.
+3. **Right-sized pool.** We landed on `MaxConns = 24`, derived from `cores × 2 + spindles` on the DB, divided across pods.
+
+```bash
+# watch it live during a load test
+watch -n1 "psql -c \"select state, count(*) from pg_stat_activity group by 1\""
+```
+
+After the fix, p99 during bursts settled at **96 ms**. Same database, same hardware, same traffic.
+
+## Takeaways
+
+- Export pool metrics: `in_use`, `idle`, `acquire_wait`. If your pool library hides them, wrap it.
+- Never hold a connection across network I/O to something you don't control.
+- A healthy-looking database with a sick API is a queueing problem until proven otherwise.
+
+The pool wasn't broken. It was doing exactly what we told it to. It just wasn't telling us about it.

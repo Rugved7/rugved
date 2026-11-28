@@ -1,0 +1,83 @@
+---
+title: "Zero-downtime deploys, actually explained"
+description: "Rolling updates aren't zero-downtime by default. Here are the four gaps where requests die, and how to close each one on Kubernetes."
+date: 2026-10-07
+tags: [devops, kubernetes, reliability]
+---
+
+"We use Kubernetes, so deploys are zero-downtime." I believed this too, right up until I ran a load test during a rollout and watched **0.8% of requests** return 502.
+
+Rolling updates replace pods gradually. That's necessary, but not sufficient. Requests die in the gaps *between* the steps.
+
+## Gap 1: traffic arrives before the app is ready
+
+A container that has *started* isn't the same as an app that can *serve*. Without a readiness probe, Kubernetes adds the pod to the Service the moment the process is running, often before migrations, caches or connection pools are warm.
+
+```yaml title="deployment.yaml"
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: 8080
+  periodSeconds: 2
+  failureThreshold: 2
+```
+
+Make `/ready` honest: return 200 only when the pool is connected and dependencies respond.
+
+<Callout type="warn" title="Readiness ≠ liveness">
+Never point the liveness probe at a check that depends on the database. If the DB blips, Kubernetes will restart every pod at once and turn a blip into an outage.
+</Callout>
+
+## Gap 2: traffic still arrives after shutdown starts
+
+When a pod is terminated, two things happen **in parallel**:
+
+1. The kubelet sends `SIGTERM` to your container.
+2. The endpoint controller removes the pod from Services, and every node's kube-proxy updates its rules.
+
+Step 2 takes time to propagate. If your app exits immediately on `SIGTERM`, in-flight and newly-routed requests hit a dead socket.
+
+```yaml
+lifecycle:
+  preStop:
+    exec:
+      command: ["sleep", "10"]
+terminationGracePeriodSeconds: 40
+```
+
+The `preStop` sleep keeps the pod serving while the network catches up.
+
+## Gap 3: in-flight requests get cut off
+
+After the sleep, `SIGTERM` arrives. Now the app needs to stop accepting new connections and finish the ones it has.
+
+```go title="main.go"
+ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+defer stop()
+
+go srv.ListenAndServe()
+<-ctx.Done()
+
+shutdownCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+defer cancel()
+srv.Shutdown(shutdownCtx) // stops listening, drains in-flight requests
+```
+
+## Gap 4: capacity dips during rollout
+
+With the default `maxUnavailable: 25%`, a 4-replica service can run on 3 pods mid-deploy. If you were at 80% capacity, you're now at 107%.
+
+| setting | value | effect |
+| --- | --- | --- |
+| `maxUnavailable` | `0` | never drop below desired replicas |
+| `maxSurge` | `1` | add one new pod before removing an old one |
+
+## The checklist
+
+- Honest readiness probe, separate from liveness.
+- `preStop` sleep of 5 to 15 seconds.
+- Graceful shutdown that drains connections.
+- `maxUnavailable: 0` for anything user-facing.
+- A load test *during* a deploy in CI. Trust, but verify.
+
+After all four, the same load test showed **0 errors across 50 rollouts**. That's what zero-downtime actually means.

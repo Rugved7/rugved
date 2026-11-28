@@ -1,0 +1,94 @@
+---
+title: "Rate limiting: token bucket vs sliding window"
+description: "Two algorithms, one Redis, and the question of which one lets a burst through. With working code for both."
+date: 2026-09-12
+tags: [backend, redis, system-design]
+---
+
+Every public API eventually meets a client that sends 4,000 requests in a second. Rate limiting is how you say no politely. The two algorithms most people reach for, **token bucket** and **sliding window**, say no in very different ways.
+
+## Token bucket
+
+Imagine a bucket that holds `capacity` tokens and refills at `rate` tokens per second. Each request takes one token. No token, no request.
+
+- **Allows bursts** up to the bucket size.
+- Smooths out to the refill rate over time.
+- Needs only two numbers per key: tokens left and last refill time.
+
+```ts title="token-bucket.ts"
+type Bucket = { tokens: number; updated: number };
+
+export function take(b: Bucket, capacity: number, ratePerSec: number, now = Date.now()) {
+  const elapsed = (now - b.updated) / 1000;
+  b.tokens = Math.min(capacity, b.tokens + elapsed * ratePerSec);
+  b.updated = now;
+  if (b.tokens < 1) return false;
+  b.tokens -= 1;
+  return true;
+}
+```
+
+## Sliding window
+
+Count requests in the last `window` seconds. If the count is over the limit, reject.
+
+- **No bursts** beyond the limit, ever.
+- Fairer at window edges than a fixed window.
+- Costs more memory if you store every timestamp.
+
+The cheap approximation weights the previous window's count by how much of it still overlaps:
+
+```ts title="sliding-window.ts"
+export function estimate(prev: number, curr: number, windowMs: number, now = Date.now()) {
+  const elapsedInCurr = now % windowMs;
+  const weight = 1 - elapsedInCurr / windowMs;
+  return prev * weight + curr;
+}
+```
+
+## Side by side
+
+| | token bucket | sliding window |
+| --- | --- | --- |
+| bursts | allowed (up to capacity) | blocked |
+| state per key | 2 numbers | 2 counters (approx) |
+| best for | user-facing APIs | billing, abuse protection |
+| failure feel | "slow down a bit" | "hard stop" |
+
+<Callout type="signal" title="Which one?">
+If a human is on the other end, use a token bucket: real users are bursty. If a bill or a scraper is on the other end, use a sliding window.
+</Callout>
+
+## Making it atomic in Redis
+
+Read-modify-write from your app server races under load. Push the logic into Redis with a Lua script so each check is atomic:
+
+```lua title="bucket.lua"
+local tokens = tonumber(redis.call("HGET", KEYS[1], "t") or ARGV[1])
+local updated = tonumber(redis.call("HGET", KEYS[1], "u") or ARGV[3])
+local now, cap, rate = tonumber(ARGV[3]), tonumber(ARGV[1]), tonumber(ARGV[2])
+
+tokens = math.min(cap, tokens + (now - updated) / 1000 * rate)
+local ok = tokens >= 1
+if ok then tokens = tokens - 1 end
+
+redis.call("HSET", KEYS[1], "t", tokens, "u", now)
+redis.call("PEXPIRE", KEYS[1], math.ceil(cap / rate * 1000))
+return ok and 1 or 0
+```
+
+One round trip, no races, and keys expire on their own when a client goes quiet.
+
+## What to send back
+
+Whichever algorithm you pick, tell the client what happened:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 2
+RateLimit-Limit: 100
+RateLimit-Remaining: 0
+RateLimit-Reset: 2
+```
+
+Good clients back off. Bad clients get a Lua script.
