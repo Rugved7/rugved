@@ -107,6 +107,20 @@ function rehypeCodeTitles() {
   return (tree: HNode) => walk(tree);
 }
 
+// The site has no colours, so code is told apart by weight and lightness instead.
+const INK = {
+  name: "ink",
+  type: "dark" as const,
+  colors: { "editor.foreground": "#c9c9c4", "editor.background": "#1b1b1d" },
+  tokenColors: [
+    { scope: ["comment", "punctuation.definition.comment"], settings: { foreground: "#8c8c87", fontStyle: "italic" } },
+    { scope: ["keyword", "storage", "keyword.other"], settings: { foreground: "#ffffff", fontStyle: "bold" } },
+    { scope: ["keyword.operator", "punctuation"], settings: { foreground: "#a6a6a1", fontStyle: "" } },
+    { scope: ["entity.name.function", "support.function", "entity.name.type"], settings: { foreground: "#f2f2ef" } },
+    { scope: ["string", "constant.numeric", "constant.language"], settings: { foreground: "#a9a9a3" } },
+  ],
+};
+
 /** Compiled post (serializable: MDX is compiled to a function-body string). */
 export async function getPost(slug: string) {
   "use cache";
@@ -120,7 +134,7 @@ export async function getPost(slug: string) {
     rehypePlugins: [
       rehypeSlug,
       [rehypeAutolinkHeadings, { behavior: "append", properties: { className: ["anchor"], ariaHidden: true, tabIndex: -1 }, content: { type: "text", value: "#" } }],
-      [rehypePrettyCode, { theme: "vesper", keepBackground: false, defaultLang: "plaintext" }],
+      [rehypePrettyCode, { theme: INK, keepBackground: false, defaultLang: "plaintext" }],
       rehypeCodeTitles,
     ],
   });
@@ -137,8 +151,4 @@ export async function getPost(slug: string) {
   };
 }
 
-/** "2026-11-20" → { full: "2026.11.20", month: "2026.11", day: "11.20", year: "2026" } */
-export function fmtDate(iso: string) {
-  const [y, m, d] = iso.split("-");
-  return { full: `${y}.${m}.${d}`, month: `${y}.${m}`, day: `${m}.${d}`, year: y };
-}
+export { fmtDate } from "./dates";

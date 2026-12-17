@@ -15,8 +15,10 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   const { slug } = await params;
   const post = (await getAllPosts()).find((p) => p.slug === slug);
   return ogImage({
-    eyebrow: "case file · writing",
+    eyebrow: "writing",
     title: post?.title ?? "Writing",
-    footer: post ? `${site.fullName} · ${fmtDate(post.date).full} · ${post.minutes} min read` : site.fullName,
+    footer: post ? `${site.fullName} · ${fmtDate(post.date)} · ${post.minutes} min read` : site.fullName,
   });
 }
+
+export const dynamic = "force-static";

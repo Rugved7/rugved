@@ -12,3 +12,5 @@ export default function Image() {
     footer: "gateways · real-time services · developer tools",
   });
 }
+
+export const dynamic = "force-static";
