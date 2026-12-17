@@ -9,17 +9,6 @@ import { MOON, SUN } from "./icons";
 import { PixelArt } from "./pixel-art";
 import { ThemeToggle } from "./theme-toggle";
 
-// these three live on the home page
-const links = nav.flatMap((item) =>
-  item.label === "projects"
-    ? [
-        { label: "products", href: "/#products" },
-        { label: "projects", href: "/#projects" },
-        { label: "work", href: "/#work" },
-      ]
-    : [item],
-);
-
 const SECTIONS = ["products", "projects", "work"];
 
 /** The last home-page section you've scrolled into, or null above the first one. */
@@ -59,7 +48,7 @@ export function SiteNav() {
         {site.name}
       </Link>
       <nav aria-label="Main">
-        {links.map((item) => {
+        {nav.map((item) => {
           const inPage = item.href.startsWith("/#");
           const active = inPage
             ? item.href === `/#${section}`
