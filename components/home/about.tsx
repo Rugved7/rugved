@@ -96,9 +96,7 @@ export function About() {
                     <dd>{a.v}</dd>
                   </div>
                 ))}
-                {offDuty
-                  .filter((o) => o.k !== "hero")
-                  .map((o) => (
+                {offDuty.map((o) => (
                     <div key={o.k}>
                       <dt>{o.k}</dt>
                       <dd>{o.v}</dd>

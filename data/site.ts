@@ -17,18 +17,11 @@ export const site = {
   fullName: "Rugved Agasti",
   handle: "Rugved7",
   role: "Software Engineer",
-  // the hero flips between these
-  roles: ["Software Engineer", "Backend Developer"],
   eyebrow: "backend · distributed systems · go",
   pitch:
     "I build the quiet machinery behind products: gateways, real-time services and developer tools, written mostly in Go and built to keep running when nobody's watching.",
   location: "Bengaluru, India",
-  timezone: "Asia/Kolkata",
-  year: 2026,
   url: SITE_URL,
-  // Optional: path to your own Batmobile sound in /public (e.g. "/sounds/batmobile.mp3").
-  // Empty = the engine is synthesized in the browser.
-  batmobileSound: "/vengeance_batmobile.mp3",
 
   links: {
     email: "mailto:rugvedagasti7@gmail.com",
@@ -39,18 +32,14 @@ export const site = {
     medium: "https://medium.com/@rugvedagasti",
     resume: "/Rugved_Agasti_Resume.pdf",
   },
-
-  // Short, concrete proof. Each line points at real work.
-  proof: [
-    { label: "now", text: "Project Engineer at Wipro, automating Cisco MDS switch validation on-site at Cisco.", href: "/about" },
-    { label: "backend", text: "Built Go and Node.js services at Openleaf: DTDC, Zepto and Blinkit integrations.", href: "/about" },
-    { label: "shipped", text: "TermAI v1.0: an AI client for your terminal, one Go binary across 6 platforms.", href: "https://termai-rouge.vercel.app/" },
-  ],
 } as const;
 
+// products, projects and work are sections of the home page
 export const nav = [
   { label: "home", href: "/" },
-  { label: "projects", href: "/projects" },
+  { label: "products", href: "/#products" },
+  { label: "projects", href: "/#projects" },
+  { label: "work", href: "/#work" },
   { label: "writing", href: "/blog" },
   { label: "about", href: "/about" },
 ] as const;

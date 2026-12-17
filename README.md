@@ -1,6 +1,8 @@
-# rugved-portfolio
+# rugved.pages.dev
 
-The personal site of Rugved Agasti, a software developer in Bengaluru: products, projects, work and writing.
+The personal site of Rugved Agasti, live at **[rugved.pages.dev](https://rugved.pages.dev)**.
+
+Rugved is a software developer in Bengaluru. The site covers products, projects, work and writing.
 
 It's drawn on a ruled sheet with pixel art, dark by default with a light theme, and ends in a small running game.
 
@@ -63,13 +65,13 @@ draft: true # optional: hidden in production
 
 ## Deploy
 
-The build is plain static files, so any static host works. On Cloudflare Pages:
+The site is a static export on Cloudflare Pages. `.github/workflows/deploy.yml` builds and publishes it on every push to `main`, and once a day so the GitHub contribution graph stays current. It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (with the *Cloudflare Pages: Edit* permission) and `CLOUDFLARE_ACCOUNT_ID`.
 
-| Setting | Value |
-| --- | --- |
-| Production branch | `main` |
-| Build command | `npx next build` |
-| Build output directory | `out` |
-| `NEXT_PUBLIC_SITE_URL` | the site's full address, starting with `https://` |
+To publish by hand:
 
-The GitHub contribution graph is fetched during the build, so it's as fresh as the last deploy. If GitHub's data can't be reached, `data/github-snapshot.json` is used instead.
+```bash
+NEXT_PUBLIC_SITE_URL=https://rugved.pages.dev npm run build
+npx wrangler pages deploy out --project-name rugved --branch main
+```
+
+If GitHub's contribution data can't be reached during a build, `data/github-snapshot.json` is used instead.
