@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-// Thin amber line under the header that fills as you read.
+/** A thin line under the navbar that fills as you read. */
 export function ReadingProgress() {
   const bar = useRef<HTMLDivElement>(null);
 
@@ -29,12 +29,8 @@ export function ReadingProgress() {
   }, []);
 
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-x-0 top-14 z-50 h-px">
-      <div
-        ref={bar}
-        className="h-full origin-left bg-accent shadow-[0_0_10px_rgb(var(--accent))]"
-        style={{ transform: "scaleX(0)" }}
-      />
+    <div aria-hidden className="reading">
+      <div ref={bar} />
     </div>
   );
 }

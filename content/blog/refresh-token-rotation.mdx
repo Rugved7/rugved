@@ -1,0 +1,132 @@
+---
+title: "Refresh Tokens: Rotation and Reuse Detection"
+description: "When a used token shows up again, assume theft and kill the whole family."
+date: 2026-12-17
+tags: [security, auth, go, postgres]
+---
+
+Refresh token rotation lets your server detect a stolen refresh token, and reuse detection lets it shut down every session that came from that theft.
+
+Most auth setups use two tokens. A short-lived **access token** (often 15 minutes) goes with every API call. A long-lived **refresh token** (often days or weeks) is used only to get a new access token when the old one expires. That long lifetime makes the refresh token the more valuable thing to steal: whoever holds it can keep minting access tokens until it expires.
+
+## Rotation: every refresh token works once
+
+With rotation, a refresh token is single-use. Each time the client calls `/refresh`, the server:
+
+1. Checks that the refresh token is valid and hasn’t been used.
+2. Marks it as used.
+3. Returns a new access token and a new refresh token.
+
+The client throws away the old refresh token and keeps the new one. Over a user’s session this produces a chain: RT1 is swapped for RT2, RT2 for RT3, and so on. Only the newest token in the chain is valid at any moment.
+
+Rotation alone already limits the damage of a leak, because an old token from a log file or backup is useless once it has been swapped. But the real benefit comes from what happens when someone tries to use an old token anyway.
+
+## Families and reuse detection
+
+Every chain of tokens that starts from one login is a **token family**. The server gives each family an ID, and every refresh token in the chain carries it. RT1, RT2 and RT3 above all belong to the same family.
+
+Now the key rule: **a used refresh token should never be seen again.** The real client always holds the newest token. So if an old, already-used token arrives at `/refresh`, two copies of the chain must exist, and one of them belongs to someone else.
+
+The server can’t tell which request came from the real user and which from the attacker. So it doesn’t try. It revokes the entire family: every token in the chain, including the newest one. Both parties are logged out, the attacker loses access, and the real user simply logs in again and starts a fresh family.
+
+<TokenFamily />
+
+The order doesn’t matter, either. If the attacker refreshes first, the real user’s next refresh is the one that looks like reuse, and the family is revoked the same way.
+
+## Implementation
+
+Store a hash of each refresh token, never the raw token, along with its family:
+
+```sql title="schema.sql"
+CREATE TABLE refresh_tokens (
+  id          UUID PRIMARY KEY,
+  token_hash  TEXT UNIQUE NOT NULL,
+  family_id   UUID NOT NULL,
+  user_id     UUID NOT NULL,
+  used_at     TIMESTAMPTZ,
+  revoked_at  TIMESTAMPTZ,
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+```
+
+The refresh endpoint then follows the rules above:
+
+```go title="refresh.go"
+func (s *Server) refresh(ctx context.Context, rawToken string) (access, next string, err error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback(ctx) // does nothing once the transaction is committed
+
+	// SELECT ... FOR UPDATE, so two requests can't both see the token as unused
+	row, err := findByHash(ctx, tx, hashToken(rawToken))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrUnauthorized
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if time.Now().After(row.ExpiresAt) {
+		return "", "", ErrUnauthorized
+	}
+	if row.RevokedAt != nil {
+		return "", "", ErrUnauthorized // family already killed
+	}
+
+	if row.UsedAt != nil {
+		// Reuse detected: someone replayed an old token
+		if err := revokeFamily(ctx, tx, row.FamilyID); err != nil {
+			return "", "", err
+		}
+		if err := tx.Commit(ctx); err != nil { // keep the revocation
+			return "", "", err
+		}
+		s.alertSecurity(row.UserID)
+		return "", "", ErrUnauthorized
+	}
+
+	if err := markUsed(ctx, tx, row.ID); err != nil {
+		return "", "", err
+	}
+	next = rand.Text()
+	err = insertToken(ctx, tx, Token{
+		Hash:      hashToken(next),
+		FamilyID:  row.FamilyID,
+		UserID:    row.UserID,
+		ExpiresAt: row.ExpiresAt,
+	})
+	if err != nil {
+		return "", "", err
+	}
+
+	access, err = s.newAccessToken(row.UserID)
+	if err != nil {
+		return "", "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", "", err
+	}
+	return access, next, nil
+}
+
+func hashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+```
+
+Two details matter here. Mark-as-used and insert-new should run in one database transaction, so a crash can’t leave the family with no valid token. And the new token keeps the family’s original expiry, so rotating forever doesn’t extend a session forever.
+
+## Edge cases
+
+- **Two tabs refreshing at once.** If a user has two browser tabs and both call `/refresh` with the same token at the same moment, the second call looks like reuse and logs the user out. A common fix is a short grace window (a few seconds) in which a just-used token returns the same new token instead of triggering revocation. Another is to make the client refresh through a single shared lock.
+- **Flaky networks.** The server rotates, but the response never reaches the client. The client retries with the old token and gets treated as an attacker. The same grace window covers this case.
+- **Logout.** Revoke the whole family, not just the current token, so no older token in the chain can come back to life.
+- **Storage.** On the web, keep the refresh token in an `HttpOnly`, `Secure`, `SameSite` cookie so page scripts can’t read it.
+
+## The takeaway
+
+Rotation makes every refresh token single-use. Families let you trace every token back to one login. Reuse detection connects the two: when a used token shows up again, assume theft and kill the whole family.
+
+The cost is one table, one transaction and a grace window for honest retries. In return, a stolen refresh token stops being a long-term key and becomes an alarm that logs the attacker out.

@@ -33,22 +33,7 @@ export function EasterEggs({ email }: { email: string }) {
     );
   }, [email]);
 
-  // 2) tab title when you leave
-  useEffect(() => {
-    let original = document.title;
-    const onVis = () => {
-      if (document.hidden) {
-        original = document.title;
-        document.title = "come back, Gotham needs you 🦇";
-      } else {
-        document.title = original;
-      }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
-  }, []);
-
-  // 3) Konami code or typing "batman" → bats
+  // 2) Konami code or typing "batman" → bats
   useEffect(() => {
     let seq: string[] = [];
     let typed = "";

@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  output: "export", // plain files in out/, for Cloudflare Pages
+  images: { unoptimized: true },
+  experimental: { useCache: true },
   turbopack: {
     rules: {
       "*.css": {

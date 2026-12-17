@@ -1,0 +1,415 @@
+/* Writing, and the page that isn't there. Sits on top of home.css. */
+
+.writing > header,
+.post header {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+.writing > header {
+  padding: var(--pad) var(--pad) 0;
+}
+.writing .big,
+.post .big {
+  max-width: 44rem;
+  text-wrap: pretty;
+}
+.writing h1,
+.post h1 {
+  font:
+    400 clamp(1.25rem, 2.4cqw, 1.75rem) / 1.5 var(--font-pixel),
+    monospace;
+  text-wrap: balance;
+}
+.post-facts {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+main.sheet {
+  display: flow-root; /* keeps the last rows of the grid on the page */
+  min-height: calc(100svh - var(--nav));
+}
+
+/* ── finding a post ── */
+.grep {
+  display: grid;
+  gap: 1rem;
+  padding: var(--pad) var(--pad) calc(var(--pad) * 0.5);
+}
+.grep label {
+  display: flex;
+  gap: 1ch;
+  padding: 0.7rem 1rem;
+  background: var(--well);
+  font-family: var(--font-geist-mono), monospace;
+  cursor: text;
+}
+.grep label:focus-within {
+  outline: 2px solid var(--ink);
+}
+.grep label > span {
+  color: var(--muted);
+}
+.paper .grep input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  outline: none;
+  caret-shape: block;
+}
+.grep input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.tags button {
+  padding: 0.35rem 0.8rem;
+  background: var(--well);
+  font:
+    400 0.9375rem/1.6 var(--font-geist-mono),
+    monospace;
+  cursor: pointer;
+}
+.tags button:hover,
+.tags button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--sheet);
+}
+.paper .tags button:focus-visible {
+  outline-offset: 3px;
+}
+.share {
+  padding: calc(var(--pad) * 0.5) var(--pad) var(--pad);
+}
+.posts h3 {
+  text-wrap: pretty;
+}
+.posts h3 a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.posts .org {
+  max-width: 44rem;
+  margin-top: 0.2rem;
+  text-wrap: pretty;
+}
+.posts .post-facts {
+  margin-top: 0.35rem;
+}
+
+/* ── one post ── */
+.reading {
+  position: sticky;
+  top: var(--nav);
+  z-index: 10;
+  height: 3px;
+  margin-bottom: -3px;
+  pointer-events: none;
+}
+.reading div {
+  height: 100%;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.block.post {
+  grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
+  gap: calc(var(--pad) * 1.6);
+  padding: var(--pad);
+}
+.toc {
+  position: sticky;
+  top: calc(var(--nav) + 2rem);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.toc p {
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+.toc ol {
+  display: grid;
+  gap: 0.6rem;
+}
+.toc [data-depth="3"] {
+  padding-left: 1rem;
+}
+.toc a {
+  color: var(--muted);
+}
+.toc a:hover,
+.toc a[aria-current] {
+  color: var(--ink);
+}
+.toc a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.paper :is(.toc, .article, .posts) a:focus-visible {
+  outline-offset: 3px;
+}
+
+.article {
+  margin-top: 2.5rem;
+  font-size: 1.125rem;
+  line-height: 1.75;
+}
+.article > * + * {
+  margin-top: 1.25em;
+}
+.block .article :is(h2, h3) {
+  padding: 0;
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  scroll-margin-top: calc(var(--nav) + 1.5rem);
+  text-wrap: balance;
+}
+.block .article h2 {
+  margin-top: 2.2em;
+  font-size: 1.625rem;
+}
+.block .article h3 {
+  margin-top: 1.8em;
+  font-size: 1.25rem;
+}
+.block .article :is(h2, h3) + * {
+  margin-top: 0.75em;
+}
+.article .anchor {
+  margin-left: 0.4em;
+  color: var(--muted);
+  font-weight: 400;
+  opacity: 0;
+}
+.article :is(h2, h3):hover .anchor {
+  opacity: 1;
+}
+.article strong {
+  font-weight: 600;
+}
+.article a:not(.anchor) {
+  text-decoration: underline;
+  text-decoration-color: var(--tone);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.article a:not(.anchor):hover {
+  text-decoration-color: var(--ink);
+}
+.article > :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.article > ul {
+  list-style: square;
+}
+.article > ol {
+  list-style: decimal;
+}
+.article > :is(ul, ol) > li::marker {
+  color: var(--muted);
+}
+.article > :is(ul, ol) > li + li {
+  margin-top: 0.5em;
+}
+.article blockquote {
+  padding-left: 1.5em;
+  color: var(--muted);
+}
+.article hr {
+  height: 4px;
+  width: 4rem;
+  border: 0;
+  background: var(--tone);
+}
+.article :not(pre) > code {
+  padding: 0.15em 0.4em;
+  background: var(--well);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.875em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.table {
+  overflow-x: auto;
+}
+.table table {
+  width: 100%;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.table :is(th, td) {
+  padding: 0.55rem 1.5rem 0.55rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.table th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.table td {
+  color: var(--muted);
+}
+.table td:first-child {
+  color: var(--ink);
+}
+.callout {
+  padding: 1.1rem 1.35rem;
+  background: var(--well);
+}
+.callout-title {
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+.article figure img {
+  width: 100%;
+}
+
+/* code sits on the same dark panel as the shell, in both themes */
+.code,
+.family {
+  background: var(--panel);
+  color: var(--panel-text);
+  font-family: var(--font-geist-mono), monospace;
+}
+.code-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0.5rem 0 1.25rem;
+  font-size: 0.875rem;
+  color: var(--panel-soft);
+}
+.code-bar button {
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+}
+.code-bar button:hover {
+  background: var(--panel-text);
+  color: var(--panel);
+}
+.code pre {
+  overflow-x: auto;
+  padding: 0.5rem 0 1.1rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  scrollbar-color: var(--muted) transparent;
+}
+.code code {
+  display: grid;
+  width: max-content;
+  min-width: 100%;
+  font-family: inherit;
+}
+.code [data-line] {
+  padding: 0 1.25rem;
+}
+.code [data-highlighted-line] {
+  background: var(--panel-key);
+  box-shadow: inset 4px 0 var(--panel-text);
+}
+.paper :is(.code, .family) :focus-visible,
+.paper .code pre:focus-visible {
+  outline-color: var(--panel-text);
+}
+:is(.code, .family) ::selection {
+  background: var(--panel-text);
+  color: var(--panel);
+}
+
+/* a stolen token, played out */
+.family {
+  padding: 1.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.family ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.family li {
+  display: grid;
+  width: 6.75rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--panel-key);
+  color: var(--panel-soft);
+}
+.family li > :last-child {
+  min-height: 3.2em; /* room for both names, so nothing jumps */
+}
+.family li[data-status="valid"] {
+  background: var(--panel-text);
+  color: var(--panel);
+}
+.family li:not([data-status="valid"]) b {
+  text-decoration: line-through;
+}
+.family-said {
+  min-height: 6.4em;
+  margin-top: 1rem;
+}
+.family .shell-keys {
+  margin-top: 0;
+}
+.family button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* ── 404 ── */
+.lost .plain {
+  --view: calc(100svh - var(--nav) - 17rem);
+}
+.lost main header {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  height: 17rem;
+  padding: 2.5rem 1.25rem 0;
+  text-align: center;
+  font-size: 1.125rem;
+}
+.lost h1 {
+  font:
+    400 4rem/1 var(--font-pixel),
+    monospace;
+}
+.lost .finale-words {
+  top: 6%;
+}
+
+@media (max-width: 68rem) {
+  .block.post {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .post aside {
+    display: none;
+  }
+}
+@media (max-width: 40rem) {
+  .article {
+    font-size: 1.0625rem;
+  }
+  .code pre {
+    font-size: 0.8125rem;
+  }
+  .table table {
+    min-width: 34rem;
+  }
+  .grep .slash {
+    display: none;
+  }
+}

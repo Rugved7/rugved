@@ -3,12 +3,14 @@
 
 const GH = "https://github.com/Rugved7";
 
-// Where the site lives. On Vercel this resolves automatically to the production URL
-// (your *.vercel.app address now, your custom domain once you add one in Vercel).
-// Override with NEXT_PUBLIC_SITE_URL if you ever need to.
+// Where the site lives: used by RSS, the sitemap and link previews.
+// On Cloudflare Pages, set NEXT_PUBLIC_SITE_URL to the full https address. Without it,
+// Cloudflare's address for that one build is used. Vercel fills in its own.
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined) ??
+  process.env.CF_PAGES_URL ??
+  "http://localhost:3000";
 
 export const site = {
   name: "Rugved",

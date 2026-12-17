@@ -1,0 +1,115 @@
+---
+title: "Same Error, Different Time: How a Login Page Leaks Your Users"
+description: "A generic error message hides the answer in the text, but a 55 ms gap can still reveal it."
+date: 2026-12-17
+tags: [security, auth, go]
+---
+
+Your login page can reveal which emails are registered, even when it shows the exact same error for every failure. The leak isn’t in what the server says. It’s in how long the server takes to say it.
+
+Most of us learn early that a login should never say “email not found” or “wrong password”. Both should return one generic message, such as `401 invalid email or password`, so an attacker can’t tell which part was wrong. That advice is correct, but it only covers the words. This post covers the timing, and how to close that gap with one small change.
+
+## A hotel front desk that says too much
+
+Imagine you walk up to a hotel front desk and ask, “Is Rahul Sharma staying here? Can I go up to his room?”
+
+- If no Rahul is staying there, the clerk glances at the screen and replies at once: “Sorry, I can’t help you.”
+- If Rahul is a guest, the clerk picks up the phone, rings his room, waits, hangs up, and then replies: “Sorry, I can’t help you.”
+
+The words are identical both times. But when the reply took several seconds, you now know Rahul is a guest. The clerk never told you, and the delay did.
+
+## The same mistake in a login handler
+
+Here is a login handler that many of us have written:
+
+```go title="login.go"
+func (s *Server) login(ctx context.Context, email, password string) int {
+	user, err := s.db.FindUser(ctx, email)
+	if errors.Is(err, ErrUserNotFound) {
+		return http.StatusUnauthorized // returns immediately
+	}
+	if err != nil {
+		return http.StatusInternalServerError
+	}
+
+	ok, err := argon2id.ComparePasswordAndHash(password, user.PasswordHash)
+	if err != nil || !ok {
+		return http.StatusUnauthorized
+	}
+	return http.StatusOK
+}
+```
+
+Password hashing algorithms like argon2 are slow on purpose. That slowness is what makes stolen password hashes hard to crack. But it also means the two failure paths take very different amounts of time:
+
+| Email entered | What the server does | Time | Response |
+| --- | --- | --- | --- |
+| Not registered | Database lookup finds nothing, returns | about 1 ms | `401 invalid email or password` |
+| Registered | Lookup finds the user, runs argon2 on the password | about 56 ms | `401 invalid email or password` |
+
+The response bodies match. The response times differ by a factor of about 55, and that is easy to see from outside.
+
+## How an attacker uses the gap
+
+The attacker takes a list of email addresses, perhaps from an old data breach, and sends a login request for each one with a random password. They record how long every response takes.
+
+Network delays add noise, so a single request can mislead. The attacker sends each email 10 to 20 times and compares the averages. Emails that average around 1 ms don’t exist on your site. Emails that average around 56 ms do. This is called a **timing-based user enumeration attack**.
+
+Knowing which accounts exist helps the attacker in three ways:
+
+1. **Focused password guessing.** Instead of trying leaked passwords against a million random emails, they attack only the few thousand that are real. Credential stuffing becomes far cheaper.
+2. **Convincing phishing.** An email that says “your account on this site needs attention” works much better when the attacker knows the person really has an account.
+3. **Privacy exposure.** On some services, simply being a member is sensitive, such as a health app, a dating site or a debt-help service.
+
+## The fix: do the same work every time
+
+The main fix is to make both paths take the same time. When the email isn’t found, run argon2 anyway, against a dummy hash that is created once when the app starts:
+
+```go title="login.go" {15}
+// computed once at startup
+var dummyHash = mustHash("some-random-unused-password")
+
+func mustHash(password string) string {
+	hash, err := argon2id.CreateHash(password, argon2id.DefaultParams)
+	if err != nil {
+		panic(err)
+	}
+	return hash
+}
+
+func (s *Server) login(ctx context.Context, email, password string) int {
+	user, err := s.db.FindUser(ctx, email)
+	if errors.Is(err, ErrUserNotFound) {
+		argon2id.ComparePasswordAndHash(password, dummyHash) // wasted work, on purpose
+		return http.StatusUnauthorized
+	}
+	if err != nil {
+		return http.StatusInternalServerError
+	}
+
+	ok, err := argon2id.ComparePasswordAndHash(password, user.PasswordHash)
+	if err != nil || !ok {
+		return http.StatusUnauthorized
+	}
+	return http.StatusOK
+}
+```
+
+Now both failures take about 56 ms and return the same `401`, so the attacker’s measurements show nothing useful. In hotel terms, the clerk now picks up the phone every time, even when there is nobody to call.
+
+One detail matters: the dummy hash must use the same argon2 settings (memory cost, iterations, parallelism) as your real user hashes. If the dummy is cheaper to verify, the timing gap shrinks but doesn’t disappear.
+
+## Close the other doors too
+
+Timing is only one way to leak which accounts exist. Check these as well:
+
+- **Rate limiting.** Limit login attempts per IP address and per account. A timing attack needs many repeated requests to average out network noise, so limits make it slow and expensive.
+- **Password reset.** Never reply “no account with that email”. Always say “If an account exists, we’ve sent a reset link”, and make that path take a similar time whether or not the email exists, for example by sending the email from a background job.
+- **Signup.** “This email is already registered” leaks the same fact. A common approach is to accept the form either way and tell the real owner by email.
+- **Monitoring.** Watch for one IP address trying many different emails, and add a CAPTCHA after repeated failures.
+
+## The takeaway
+
+A secure login has to match on two things: what it says and how long it takes to say it. A generic error message hides the answer in the text, but a 55 ms gap can still reveal it to anyone with a stopwatch and a little patience.
+
+The fix costs one dummy hash and a few lines of code. Next time you review a login, reset or signup flow, ask whether every failure path does the same amount of work.
