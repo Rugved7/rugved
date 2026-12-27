@@ -76,5 +76,4 @@ export const achievements = [
 export const offDuty = [
   { k: "motto", v: "I'd rather debug a 401 than fix a misaligned button." },
   { k: "fuel", v: "chai ∝ code" },
-  { k: "hero", v: "Batman. No superpowers, just preparation and a very good utility belt." },
 ];
